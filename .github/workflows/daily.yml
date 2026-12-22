@@ -93,6 +93,15 @@ jobs:
           python -u run_feishu.py run $ARGS 2>&1 | tee run.log
           echo "=== 完成 $(date +%F_%T) ==="
 
+      - name: 无信号也告知
+        if: success()
+        run: |
+          if grep -q "没有匹配结果" run.log 2>/dev/null; then
+            curl -s -X POST "$FEISHU_WEBHOOK" -H 'Content-Type: application/json' \
+              -d "{\"msg_type\":\"text\",\"content\":{\"text\":\"A股量化选股 $(date +%F)：本次全市场没有符合条件的股票。\"}}"
+            echo "已发送无信号提示"
+          fi
+
       - name: 上传日志
         if: always()
         uses: actions/upload-artifact@v4
