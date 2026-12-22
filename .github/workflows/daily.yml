@@ -1,0 +1,100 @@
+name: A股量化选股-飞书推送
+
+on:
+  schedule:
+    - cron: '10 7 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'auto=无数据先初始化 init=强制重建 run=只增量选股'
+        required: false
+        default: 'auto'
+      b1_match:
+        description: '启用 B1 完美图形匹配排序'
+        type: boolean
+        required: false
+        default: true
+      max_stocks:
+        description: '快速测试 只处理前N只 留空=全市场'
+        required: false
+        default: ''
+
+concurrency:
+  group: quant-selector
+  cancel-in-progress: false
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: '1'
+      FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+      FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 恢复行情数据缓存
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: quant-data-${{ github.run_id }}
+          restore-keys: |
+            quant-data-
+
+      - name: 检查数据状态
+        id: check
+        run: |
+          COUNT=$(ls data/*.csv 2>/dev/null | wc -l | tr -d ' ')
+          echo "已有行情文件: $COUNT 个"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: 全量初始化
+        if: steps.check.outputs.count == '0' || inputs.mode == 'init'
+        env:
+          MAX_STOCKS: ${{ inputs.max_stocks }}
+        run: |
+          echo "=== 初始化开始 $(date +%F_%T) ==="
+          if [ -n "$MAX_STOCKS" ]; then
+            python -u run_feishu.py init --max-stocks "$MAX_STOCKS"
+          else
+            python -u run_feishu.py init
+          fi
+
+      - name: 选股并推送飞书
+        if: steps.check.outputs.count != '0' || inputs.mode == 'init'
+        env:
+          MAX_STOCKS: ${{ inputs.max_stocks }}
+          B1: ${{ inputs.b1_match }}
+        run: |
+          echo "=== 选股开始 $(date +%F_%T) ==="
+          ARGS=""
+          if [ "$B1" != "false" ]; then ARGS="$ARGS --b1-match"; fi
+          if [ -n "$MAX_STOCKS" ]; then ARGS="$ARGS --max-stocks $MAX_STOCKS"; fi
+          python -u run_feishu.py run $ARGS 2>&1 | tee run.log
+          echo "=== 完成 $(date +%F_%T) ==="
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-log-${{ github.run_id }}
+          path: run.log
+          if-no-files-found: ignore
+          retention-days: 7
