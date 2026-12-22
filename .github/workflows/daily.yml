@@ -71,6 +71,7 @@ jobs:
         env:
           MAX_STOCKS: ${{ inputs.max_stocks }}
         run: |
+          set -o pipefail
           echo "=== 初始化开始 $(date +%F_%T) ==="
           if [ -n "$MAX_STOCKS" ]; then
             python -u run_feishu.py init --max-stocks "$MAX_STOCKS"
@@ -84,6 +85,7 @@ jobs:
           MAX_STOCKS: ${{ inputs.max_stocks }}
           B1: ${{ inputs.b1_match }}
         run: |
+          set -o pipefail
           echo "=== 选股开始 $(date +%F_%T) ==="
           ARGS=""
           if [ "$B1" != "false" ]; then ARGS="$ARGS --b1-match"; fi
