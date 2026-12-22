@@ -15,6 +15,27 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT))
 
+
+def _patch_hardcoded_paths():
+    # 上游把数据/配置路径硬编码成 /root/quant-csv，云端 runner 上没有该目录会直接崩，
+    # 这里在导入前把源码里的前缀改成项目实际根目录（幂等，可重复执行）。
+    targets = [
+        'strategy/pattern_config.py',
+        'strategy/pattern_library.py',
+        'utils/kline_chart_fast.py',
+    ]
+    for rel in targets:
+        path = ROOT / rel
+        if not path.exists():
+            continue
+        text = path.read_text(encoding='utf-8')
+        if '/root/quant-csv' in text:
+            path.write_text(text.replace('/root/quant-csv', str(ROOT)), encoding='utf-8')
+            print(f'已修正硬编码路径: {rel}')
+
+
+_patch_hardcoded_paths()
+
 import utils.dingtalk_notifier as dt_module
 from utils.feishu_notifier import FeishuNotifier
 
