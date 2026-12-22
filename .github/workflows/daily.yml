@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'auto=无数据先初始化 init=强制重建 run=只增量选股'
+        description: 'auto=无数据先初始化 init=强制补齐数据 run=只增量选股'
         required: false
         default: 'auto'
       b1_match:
@@ -26,10 +26,11 @@ concurrency:
 jobs:
   screen:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: '1'
+      INIT_WORKERS: '8'
       FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
       FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
 
@@ -61,7 +62,7 @@ jobs:
       - name: 检查数据状态
         id: check
         run: |
-          COUNT=$(ls data/*.csv 2>/dev/null | wc -l | tr -d ' ')
+          COUNT=$(ls data/*/*.csv 2>/dev/null | wc -l | tr -d ' ')
           echo "已有行情文件: $COUNT 个"
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
 
@@ -78,7 +79,7 @@ jobs:
           fi
 
       - name: 选股并推送飞书
-        if: steps.check.outputs.count != '0' || inputs.mode == 'init'
+        if: success()
         env:
           MAX_STOCKS: ${{ inputs.max_stocks }}
           B1: ${{ inputs.b1_match }}
